@@ -135,6 +135,7 @@ export function Editor({ initial, pdf, cover, coverUrl, closed, test, emails, or
           <legend>Contact and refunds</legend>
           <div className="two">{field("email", "Email", { type: "email" })}{field("phone", "Phone")}</div>
           {field("address", "Address", { long: true })}
+          <div className="two">{field("facebook", "Facebook link")}{field("instagram", "Instagram link")}</div>
           {field("refundPolicy", "Refund policy", { long: true })}
         </fieldset>
         <div className="save-bar">

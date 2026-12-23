@@ -19,6 +19,8 @@ export type Content = {
   email: string;
   phone: string;
   address: string;
+  facebook: string;
+  instagram: string;
   refundPolicy: string;
 };
 
@@ -60,9 +62,11 @@ export const defaults: Content = {
   founderRole: "Founder, Petrolpumpnoc.in",
   founderBio:
     "Petrolpumpnoc.in is an independent private consultancy for petrol pump NOCs and dealership applications in India. This guide puts the process in one place, in plain language, so you know what to check and who to ask.",
-  email: "",
-  phone: "",
+  email: "devendrabhonsle18@gmail.com",
+  phone: "+91 82690 98535",
   address: "",
+  facebook: "https://www.facebook.com/profile.php?id=100005211348117",
+  instagram: "https://www.instagram.com/petrolpumpnoc.in",
   refundPolicy:
     "If you were charged but did not receive the guide, or were charged twice, contact us with your payment ID and we will fix it or refund you.",
 };
@@ -80,6 +84,16 @@ const items = (v: unknown, name: string): Item[] => {
     title: text(x?.title, `${name} ${i + 1}, title`, 160),
     text: text(x?.text, `${name} ${i + 1}, text`, 1200),
   }));
+};
+
+/** An optional https link to the given site. */
+const social = (v: unknown, name: string, host: string) => {
+  const s = text(v, name, 300, false);
+  if (!s) return s;
+  const url = URL.parse(s);
+  if (url?.protocol !== "https:" || !(url.hostname === host || url.hostname.endsWith(`.${host}`)))
+    throw new Error(`The ${name} link should start with https://www.${host}/`);
+  return url.href;
 };
 
 export function parseContent(v: Record<string, unknown>): Content {
@@ -107,6 +121,8 @@ export function parseContent(v: Record<string, unknown>): Content {
     email,
     phone: text(v.phone, "Phone", 40, false),
     address: text(v.address, "Address", 300, false),
+    facebook: social(v.facebook, "Facebook", "facebook.com"),
+    instagram: social(v.instagram, "Instagram", "instagram.com"),
     refundPolicy: text(v.refundPolicy, "Refund policy", 2000),
   };
 }
