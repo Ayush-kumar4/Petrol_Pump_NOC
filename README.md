@@ -6,6 +6,10 @@ A landing page that sells one PDF guide. The PDF, topic, price and page text can
 
 You need [Node.js](https://nodejs.org) 22.13 or newer.
 
+**On Windows:** double-click `start-windows.bat`. The first time, it installs everything and asks you to choose your admin password. After that, it just starts the site.
+
+**Anywhere else:**
+
 ```bash
 npm install
 npm run setup     # choose your admin password
