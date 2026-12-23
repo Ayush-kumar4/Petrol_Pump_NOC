@@ -21,7 +21,7 @@ if (id) {
   }
 }
 
-console.log("EMAIL  (the account that sends the PDF to buyers)");
+console.log("EMAIL  (the account that sends the files to buyers)");
 const user = await ask("  Email address: ");
 if (user) {
   const gmail = /@(gmail|googlemail)\.com$/i.test(user);

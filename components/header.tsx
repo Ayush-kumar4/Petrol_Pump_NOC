@@ -7,10 +7,10 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 
 const nav = [
-  ["The guide", "/#guide"],
-  ["What’s inside", "/#inside"],
-  ["About", "/#about"],
-  ["Questions", "/#questions"],
+  ["The guide", "गाइड", "/#guide"],
+  ["What’s inside", "क्या मिलेगा", "/#inside"],
+  ["About", "परिचय", "/#about"],
+  ["Questions", "सवाल", "/#questions"],
 ];
 export function Header({ plain = false }: { plain?: boolean }) {
   const [open, setOpen] = useState(false);
@@ -22,7 +22,7 @@ export function Header({ plain = false }: { plain?: boolean }) {
       {!plain && (
         <>
           <nav className="desktop-nav" aria-label="Main navigation">
-            {nav.map(([name, url]) => <a key={url} href={url}>{name}</a>)}
+            {nav.map(([name, hindi, url]) => <a key={url} href={url}>{name}<span lang="hi">{hindi}</span></a>)}
           </nav>
           <BuyButton size="sm" className="header-cta" />
           <Sheet open={open} onOpenChange={setOpen}>
@@ -32,7 +32,7 @@ export function Header({ plain = false }: { plain?: boolean }) {
             <SheetContent>
               <SheetTitle>Menu</SheetTitle>
               <nav aria-label="Mobile navigation">
-                {nav.map(([name, url]) => <a key={url} href={url} onClick={() => setOpen(false)}>{name}</a>)}
+                {nav.map(([name, hindi, url]) => <a key={url} href={url} onClick={() => setOpen(false)}>{name}<span lang="hi">{hindi}</span></a>)}
               </nav>
             </SheetContent>
           </Sheet>

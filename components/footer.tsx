@@ -1,6 +1,7 @@
 "use client";
 import { Mail, MapPin, Phone } from "lucide-react";
 import Link from "next/link";
+import { Duo } from "@/components/duo";
 import { useMotion } from "@/components/motion";
 import type { Content } from "@/lib/content";
 
@@ -16,11 +17,11 @@ export function Footer({ content: c }: { content: Content }) {
       <div className="footer-top">
         <img className="logo" src="/assets/company-logo-light.webp" width={859} height={200} alt="Petrolpumpnoc" loading="lazy" />
         <nav aria-label="Policies">
-          <Link href="/privacy">Privacy</Link>
-          <Link href="/terms">Terms</Link>
-          <Link href="/refunds">Refunds</Link>
-          <Link href="/contact">Contact</Link>
-          <button type="button" onClick={toggle} aria-pressed={paused}>{paused ? "Resume motion" : "Pause motion"}</button>
+          <Link href="/privacy">Privacy <span lang="hi">प्राइवेसी</span></Link>
+          <Link href="/terms">Terms <span lang="hi">शर्तें</span></Link>
+          <Link href="/refunds">Refunds <span lang="hi">रिफ़ंड</span></Link>
+          <Link href="/contact">Contact <span lang="hi">संपर्क</span></Link>
+          <button type="button" onClick={toggle} aria-pressed={paused}>{paused ? <>Resume motion <span lang="hi">एनिमेशन चलाएँ</span></> : <>Pause motion <span lang="hi">एनिमेशन रोकें</span></>}</button>
         </nav>
       </div>
       <address className="footer-contact">
@@ -40,9 +41,8 @@ export function Footer({ content: c }: { content: Content }) {
         )}
         {c.address && <span><MapPin size={18} aria-hidden="true" />{c.address}</span>}
       </address>
-      <p className="disclaimer">
-        Petrolpumpnoc.in is an independent private consultancy. It is not affiliated with any government authority or oil company, and it does not issue NOCs or decide dealership allotments. The guide is general information, not legal advice. The petrol pump scene at the top of this page is an AI-generated illustration.
-      </p>
+      <Duo className="disclaimer" en="Petrolpumpnoc.in is an independent private consultancy. It is not affiliated with any government authority or oil company, and it does not issue NOCs or decide dealership allotments. The guide is general information, not legal advice. The petrol pump scene at the top of this page is an AI-generated illustration."
+        hi="Petrolpumpnoc.in एक स्वतंत्र निजी कंसल्टेंसी है। इसका किसी सरकारी विभाग या तेल कंपनी से संबंध नहीं है। यह NOC जारी नहीं करती और डीलरशिप का फ़ैसला नहीं करती। गाइड सामान्य जानकारी है, कानूनी सलाह नहीं। पेज के ऊपर दिखाया गया पेट्रोल पंप AI से बना चित्र है।" />
     </footer>
   );
 }

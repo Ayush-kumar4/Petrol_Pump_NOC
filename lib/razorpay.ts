@@ -1,5 +1,5 @@
 import "server-only";
-import { currentPdf, databaseReady, getContent } from "./store";
+import { databaseReady, getContent, productFiles } from "./store";
 import { hmac, sameText } from "./security";
 
 const keys = () => ({ id: process.env.RAZORPAY_KEY_ID ?? "", secret: process.env.RAZORPAY_KEY_SECRET ?? "" });
@@ -9,8 +9,8 @@ export const isTestMode = () => keys().id.startsWith("rzp_test_");
 export async function closedReason() {
   if (!(await databaseReady())) return "The database is not running.";
   if (!keys().id || !keys().secret) return "Razorpay is not connected yet.";
-  if (!(await currentPdf())) return "No PDF has been uploaded yet.";
-  if (!isTestMode() && !process.env.SMTP_HOST) return "Email is not connected yet, so buyers would not get their PDF by email.";
+  if (!(await productFiles()).length) return "No files have been uploaded yet.";
+  if (!isTestMode() && !process.env.SMTP_HOST) return "Email is not connected yet, so buyers would not get their files by email.";
   if (!isTestMode() && !(await getContent()).salesOpen) return "Sales are switched off.";
   return null;
 }

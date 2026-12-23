@@ -28,7 +28,7 @@ export async function GET() {
         </div>
         <div style={{ display: "flex", justifyContent: "space-between", fontSize: 28, color: "#b9d3dc", fontWeight: 500 }}>
           <span>petrolpumpnoc.in</span>
-          <span>{`PDF, ${language}`}</span>
+          <span>{language}</span>
         </div>
       </div>
     ),

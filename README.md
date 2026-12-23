@@ -1,6 +1,6 @@
 # Petrolpumpnoc.in landing page
 
-A landing page that sells one PDF guide. The PDF, topic, price and page text can all be changed from a private form at `/admin`, without touching code.
+A landing page in English and Hindi that sells a guide made of one or more files (PDF, Excel and others). The files, topic, price and page text in both languages can all be changed from a private form at `/admin`, without touching code.
 
 ## Run it on your computer
 
@@ -12,7 +12,7 @@ You need [Node.js](https://nodejs.org) 22.13 or newer. You do not need to instal
 | --- | --- |
 | `start-windows.bat` | Starts PostgreSQL and the site. Keep its window open. |
 | `set-admin-password.bat` | Sets the password for the private form. |
-| `connect-razorpay-and-email.bat` | Saves and tests your Razorpay keys and the email account that sends the PDF. |
+| `connect-razorpay-and-email.bat` | Saves and tests your Razorpay keys and the email account that sends the files. |
 
 Restart the site after using the second or third file.
 
@@ -25,7 +25,7 @@ npm run connect   # Razorpay and email
 npm run dev       # open http://localhost:3000
 ```
 
-Then sign in at http://localhost:3000/admin and upload the PDF.
+Then sign in at http://localhost:3000/admin and upload your files.
 
 ## Razorpay
 
@@ -37,7 +37,7 @@ Then sign in at http://localhost:3000/admin and upload the PDF.
 
 ## Email
 
-The PDF is attached to an email as soon as the payment is confirmed. If sending fails, the site tries again up to five more times, and you can send it again from **Buyers** in `/admin`. Gmail needs [2-Step Verification and an app password](https://myaccount.google.com/apppasswords), not your normal password.
+Every file is emailed as soon as the payment is confirmed. Each file can be up to 18 MB; larger sets are sent in several emails. If sending fails, the site tries again up to five more times, and you can send it again from **Buyers** in `/admin`. Gmail needs [2-Step Verification and an app password](https://myaccount.google.com/apppasswords), not your normal password.
 
 ## Buyer details
 
@@ -47,7 +47,7 @@ To back up, close the site and copy the whole `data` folder somewhere safe.
 
 ## Put it online
 
-The host needs **Node.js and a permanent disk** for the PDFs (a VPS, or a Railway or Render service with a volume), plus a PostgreSQL database. Set `DATABASE_URL` and the other values from `.env.example` there, serve the site over HTTPS, and set `SITE_IS_LIVE=1` so emails include a download link. Vercel and Netlify do not keep uploaded files, so they will not work as is. If a proxy sits in front of the site, it must pass on the original `Host` header.
+The host needs **Node.js and a permanent disk** for the uploaded files (a VPS, or a Railway or Render service with a volume), plus a PostgreSQL database. Set `DATABASE_URL` and the other values from `.env.example` there, serve the site over HTTPS, and set `SITE_IS_LIVE=1` so emails include a download link. Vercel and Netlify do not keep uploaded files, so they will not work as is. If a proxy sits in front of the site, it must pass on the original `Host` header.
 
 ```bash
 npm ci && npm run build && npm start
@@ -55,7 +55,7 @@ npm ci && npm run build && npm start
 
 ## Keep private
 
-This repository is public. Never commit `.env.local`, the `data` folder or the paid PDF. `.gitignore` already leaves them out.
+This repository is public. Never commit `.env.local`, the `data` folder or the files you sell. `.gitignore` already leaves them out.
 
 ## Tests
 
@@ -74,7 +74,8 @@ The tests use a temporary PostgreSQL and stand-ins for Razorpay and the email se
 | `app/api` | Checkout, webhook and settings |
 | `lib/content.ts` | Starting text and the rules for each field |
 | `lib/store.ts` | PostgreSQL tables and private files |
-| `lib/mail.ts` | The email with the PDF |
+| `lib/mail.ts` | The email with the files |
+| `lib/files.ts` | Which file types can be sold |
 | `scripts/start.mjs` | Starts PostgreSQL, then the site |
 | `components/book.tsx`, `components/book-world.tsx` | The guide: a light CSS book on phones and tablets, a 3D one on computers |
 | `components/forecourt.tsx`, `components/pump.tsx` | The animated petrol pumps, drawn in code |
@@ -82,4 +83,4 @@ The tests use a temporary PostgreSQL and stand-ins for Razorpay and the email se
 
 ## Credits
 
-Based on the structure of the **Offcut** template from [ln-dev7/landing-pages](https://github.com/ln-dev7/landing-pages), MIT licence (see `LICENSE-TEMPLATE.txt`). Typefaces: Marcellus and Figtree, SIL Open Font License. The petrol pump scene was made with Google Flow.
+Based on the structure of the **Offcut** template from [ln-dev7/landing-pages](https://github.com/ln-dev7/landing-pages), MIT licence (see `LICENSE-TEMPLATE.txt`). Typefaces: Marcellus, Figtree, Yatra One and Mukta, SIL Open Font License. The petrol pump scene was made with Google Flow.

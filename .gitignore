@@ -9,5 +9,7 @@ out/
 # Paid PDFs, uploaded covers, orders and buyer details. Never commit.
 /data/
 *.pdf
+*.xls
+*.xlsx
 # Original images supplied by the owner; the site uses public/assets
 /images/

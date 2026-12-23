@@ -3,12 +3,13 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { Pool, type PoolClient } from "pg";
-import { defaults, type Content } from "./content";
+import { defaults, withHindi, type Content } from "./content";
+import { MAX_FILES } from "./files";
 
 export type StoredFile = { id: string; name: string; mime: string; size: number; created: Date };
 export type Order = {
   id: string; rzp_order_id: string; payment_id: string | null; payment_method: string | null;
-  status: "created" | "paid" | "refunded"; amount: number; title: string; file_id: string;
+  status: "created" | "paid" | "refunded"; amount: number; title: string; file_ids: string[];
   name: string; email: string; phone: string; test: boolean; created: Date; paid_at: Date | null;
   email_status: "pending" | "sending" | "sent" | "failed"; email_sent_at: Date | null; email_error: string | null;
 };
@@ -38,6 +39,8 @@ const SCHEMA = `
     email_next_try timestamptz NOT NULL DEFAULT now(),
     email_sent_at timestamptz,
     email_error text);
+  -- An order keeps every file it was sold with. file_id is the first one, from when there was only one.
+  ALTER TABLE orders ADD COLUMN IF NOT EXISTS file_ids uuid[];
   CREATE INDEX IF NOT EXISTS orders_paid_at ON orders (paid_at DESC) WHERE status <> 'created';
 `;
 
@@ -70,6 +73,7 @@ function ready() {
     await c.query("SELECT pg_advisory_xact_lock(72914)");
     await c.query(SCHEMA);
     await importOldDatabase(c);
+    await c.query("UPDATE orders SET file_ids = ARRAY[file_id] WHERE file_ids IS NULL");
   }).then(retireOldDatabase).catch((e) => {
     shared.ppnReady = undefined; // try again on the next request
     throw e;
@@ -127,7 +131,7 @@ async function orElse<T>(work: Promise<T>, fallback: T) {
 }
 export async function savedContent(): Promise<Content> {
   const saved = await setting("content");
-  return saved ? { ...defaults, ...JSON.parse(saved) } : defaults;
+  return saved ? withHindi(JSON.parse(saved)) : defaults;
 }
 export const getContent = () => orElse(savedContent(), defaults);
 /** Changes whenever the settings do, so browsers fetch a fresh cover. */
@@ -135,18 +139,28 @@ export const revision = () => orElse(setting("revision").then((v) => v ?? "0"), 
 export async function getFile(id: string) {
   return (await rows<StoredFile>("SELECT * FROM files WHERE id = $1", [id]))[0];
 }
-async function currentFile(key: "pdf" | "cover") {
-  const id = await setting(key);
+/** Files in the order of the given ids. */
+export async function getFiles(ids: string[]) {
+  const found = await rows<StoredFile>("SELECT * FROM files WHERE id = ANY($1::uuid[])", [ids]);
+  return ids.flatMap((id) => found.find((f) => f.id === id) ?? []);
+}
+/** "pdf" is the setting from when the product was a single PDF. */
+const fileIds = (files?: string, pdf?: string): string[] => (files ? JSON.parse(files) : pdf ? [pdf] : []);
+/** Everything a buyer gets today. */
+export const productFiles = async () => getFiles(fileIds(await setting("files"), await setting("pdf")));
+async function savedCover() {
+  const id = await setting("cover");
   return id ? getFile(id) : undefined;
 }
-export const currentPdf = () => currentFile("pdf");
-export const currentCover = () => orElse(currentFile("cover"), undefined);
+export const currentCover = () => orElse(savedCover(), undefined);
+export const productFileNames = () => orElse(productFiles().then((all) => all.map((f) => f.name)), []);
 
 const filePath = (id: string) => path.join(dir, "files", id);
 export const readStored = (id: string) => readFileSync(/* turbopackIgnore: true */ filePath(id));
 
-type Upload = { name: string; mime: string; data: Buffer };
-export async function saveAll(content: Content, pdf?: Upload, cover?: Upload | null) {
+export type Upload = { name: string; mime: string; data: Buffer };
+/** Removed files stay on disk, because past buyers can still download them. */
+export async function saveAll(content: Content, files: { removed: string[]; added: Upload[] }, cover?: Upload | null) {
   await ready();
   await transaction(async (c) => {
     const put = (key: string, value: string) =>
@@ -159,19 +173,24 @@ export async function saveAll(content: Content, pdf?: Upload, cover?: Upload | n
       return id;
     };
     await put("content", JSON.stringify(content));
-    if (pdf) await put("pdf", await store(pdf));
+    const saved = await c.query<{ key: string; value: string }>("SELECT key, value FROM settings WHERE key IN ('files', 'pdf')");
+    const old = Object.fromEntries(saved.rows.map((r) => [r.key, r.value]));
+    const ids = fileIds(old.files, old.pdf).filter((id) => !files.removed.includes(id));
+    if (ids.length + files.added.length > MAX_FILES) throw new Error(`You can sell up to ${MAX_FILES} files together.`);
+    for (const f of files.added) ids.push(await store(f));
+    await put("files", JSON.stringify(ids));
     if (cover) await put("cover", await store(cover));
     if (cover === null) await put("cover", "");
     await put("revision", String(Date.now()));
   });
 }
 
-type NewOrder = Pick<Order, "id" | "rzp_order_id" | "amount" | "title" | "file_id" | "name" | "email" | "phone" | "test">;
+type NewOrder = Pick<Order, "id" | "rzp_order_id" | "amount" | "title" | "file_ids" | "name" | "email" | "phone" | "test">;
 export const createOrder = (o: NewOrder) =>
   rows(
-    `INSERT INTO orders (id, rzp_order_id, amount, title, file_id, name, email, phone, test)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-    [o.id, o.rzp_order_id, o.amount, o.title, o.file_id, o.name, o.email, o.phone, o.test],
+    `INSERT INTO orders (id, rzp_order_id, amount, title, file_id, file_ids, name, email, phone, test)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+    [o.id, o.rzp_order_id, o.amount, o.title, o.file_ids[0], o.file_ids, o.name, o.email, o.phone, o.test],
   );
 export const orderById = async (id: string) => (await rows<Order>("SELECT * FROM orders WHERE id = $1", [id]))[0];
 export const orderByRazorpayId = async (id: string) =>

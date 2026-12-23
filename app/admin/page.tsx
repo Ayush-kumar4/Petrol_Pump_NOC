@@ -3,7 +3,7 @@ import { Header } from "@/components/header";
 import { mailReady } from "@/lib/mail";
 import { closedReason, isTestMode } from "@/lib/razorpay";
 import { isAdmin, orderToken } from "@/lib/security";
-import { buyers, currentCover, currentPdf, databaseReady, getContent, revision } from "@/lib/store";
+import { buyers, currentCover, databaseReady, getContent, productFiles, revision } from "@/lib/store";
 import { Editor } from "./editor";
 import { Login } from "./login";
 
@@ -25,7 +25,7 @@ export default async function Admin() {
         ) : (
           <Editor
             initial={await getContent()}
-            pdf={(await currentPdf())?.name}
+            files={(await productFiles()).map(({ id, name, size }) => ({ id, name, size }))}
             cover={(await currentCover())?.name}
             coverUrl={`/cover?v=${await revision()}`}
             closed={await closedReason()}
