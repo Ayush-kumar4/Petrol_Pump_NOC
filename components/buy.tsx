@@ -3,7 +3,7 @@ import { createContext, useContext, useEffect, useState, type FormEvent } from "
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 
-type Product = { title: string; price: string; label: string; open: boolean; test: boolean; contact: string };
+type Product = { title: string; price: string; label: string; open: boolean; test: boolean; emails: boolean; contact: string };
 type RazorpayOptions = Record<string, unknown>;
 declare global {
   interface Window {
@@ -88,7 +88,7 @@ function Checkout({ close }: { close: () => void }) {
       <SheetTitle>{product.title}</SheetTitle>
       {product.open ? (
         <>
-          <SheetDescription>Your download opens as soon as the payment is confirmed.</SheetDescription>
+          <SheetDescription>Your download opens as soon as the payment is confirmed.{product.emails && " We also send the PDF to your email."}</SheetDescription>
           <form className="form" onSubmit={submit}>
             {product.test && <p className="notice">Test mode: no real money will be charged.</p>}
             <label className="field">Name<input className="input" name="name" autoComplete="name" required maxLength={100} /></label>

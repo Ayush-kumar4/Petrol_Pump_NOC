@@ -10,7 +10,7 @@ const reach = (c: Content) => [c.email, c.phone, c.address].filter(Boolean).join
 const docs: Record<string, (c: Content) => Doc> = {
   privacy: (c) => ({ title: "Privacy", sections: [
     ["What we collect", "When you buy the guide, we store your name, email address, mobile number, the item you bought and the payment reference."],
-    ["Why we collect it", "We use these details to confirm your payment, give you your download, answer support requests and keep purchase records."],
+    ["Why we collect it", "We use these details to confirm your payment, give you your download, email you the PDF, answer support requests and keep purchase records."],
     ["Payments", "Razorpay handles your payment. We never see or store your card, UPI or bank details. Razorpay’s own privacy policy applies to the details you give them."],
     ["Tracking", "This website does not use advertising or analytics cookies."],
     ["Your choices", `You can ask to see, correct or delete your details, unless we must keep them by law.\n${reach(c)}`],
@@ -28,7 +28,7 @@ type Props = { params: Promise<{ document: string }> };
 async function find({ params }: Props) {
   const { document } = await params;
   if (!Object.hasOwn(docs, document)) notFound();
-  return docs[document](getContent());
+  return docs[document](await getContent());
 }
 export async function generateMetadata(p: Props): Promise<Metadata> {
   return { title: (await find(p)).title };
@@ -43,7 +43,7 @@ export default async function DocumentPage(p: Props) {
         <h1>{doc.title}</h1>
         {doc.sections.map(([h, t]) => <section key={h}><h2>{h}</h2><p>{t}</p></section>)}
       </main>
-      <Footer content={getContent()} />
+      <Footer content={await getContent()} />
     </>
   );
 }

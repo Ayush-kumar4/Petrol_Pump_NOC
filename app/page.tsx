@@ -4,14 +4,16 @@ import { Faq } from "@/components/faq";
 import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
 import { rupees } from "@/lib/content";
+import { mailReady } from "@/lib/mail";
 import { closedReason, isTestMode } from "@/lib/razorpay";
 import { getContent, revision } from "@/lib/store";
 
-export default function Home() {
-  const c = getContent();
+export default async function Home() {
+  const [c, version, closed] = await Promise.all([getContent(), revision(), closedReason()]);
+  const emails = mailReady();
   const price = rupees(c.price);
   return (
-    <BuyProvider title={c.productTitle} price={price} label={c.buyLabel} open={!closedReason()} test={isTestMode()} contact={c.email || c.phone}>
+    <BuyProvider title={c.productTitle} price={price} label={c.buyLabel} open={!closed} test={isTestMode()} emails={emails} contact={c.email || c.phone}>
       <Header />
       <main id="content">
         <section className="hero" data-scroll>
@@ -31,19 +33,19 @@ export default function Home() {
               <span className="price">{price}</span>
               <BuyButton size="lg" />
             </div>
-            <p className="small">PDF download, ready as soon as you pay.</p>
+            <p className="small">{emails ? "Download the PDF as soon as you pay. We also email it to you." : "PDF download, ready as soon as you pay."}</p>
           </div>
         </section>
 
         <section className="guide dark section-pad" id="guide">
-          <Book cover={`/cover?v=${revision()}`} title={c.productTitle} />
+          <Book cover={`/cover?v=${version}`} title={c.productTitle} />
           <div data-reveal>
             <h2>{c.productTitle}</h2>
             <p className="lede">Read it on your phone, or print it and fill in the worksheets as you go.</p>
             <dl className="facts">
               <div><dt>Format</dt><dd>PDF</dd></div>
               <div><dt>Language</dt><dd>{c.language}</dd></div>
-              <div><dt>Delivery</dt><dd>Download after payment</dd></div>
+              <div><dt>Delivery</dt><dd>{emails ? "Download and email" : "Download after payment"}</dd></div>
               <div><dt>Price</dt><dd>{price}, one-time</dd></div>
             </dl>
             <BuyButton />

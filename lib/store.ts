@@ -1,91 +1,226 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { Pool, type PoolClient } from "pg";
 import { defaults, type Content } from "./content";
 
-export type StoredFile = { id: string; name: string; mime: string; size: number; created: string };
+export type StoredFile = { id: string; name: string; mime: string; size: number; created: Date };
 export type Order = {
-  id: string; rzp_order_id: string; payment_id: string | null; status: "created" | "paid" | "refunded";
-  amount: number; title: string; file_id: string; name: string; email: string; phone: string;
-  test: number; created: string; paid_at: string | null;
+  id: string; rzp_order_id: string; payment_id: string | null; payment_method: string | null;
+  status: "created" | "paid" | "refunded"; amount: number; title: string; file_id: string;
+  name: string; email: string; phone: string; test: boolean; created: Date; paid_at: Date | null;
+  email_status: "pending" | "sending" | "sent" | "failed"; email_sent_at: Date | null; email_error: string | null;
 };
 
 const dir = path.resolve(/* turbopackIgnore: true */ process.env.DATA_DIR || "./data");
-let handle: DatabaseSync | undefined;
-function db() {
-  if (handle) return handle;
-  mkdirSync(path.join(dir, "files"), { recursive: true, mode: 0o700 });
-  handle = new DatabaseSync(path.join(dir, "site.db"));
-  handle.exec(`
-    PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;
-    CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS files (id TEXT PRIMARY KEY, name TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, created TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS orders (
-      id TEXT PRIMARY KEY, rzp_order_id TEXT UNIQUE NOT NULL, payment_id TEXT, status TEXT NOT NULL,
-      amount INTEGER NOT NULL, title TEXT NOT NULL, file_id TEXT NOT NULL REFERENCES files(id),
-      name TEXT NOT NULL, email TEXT NOT NULL, phone TEXT NOT NULL, test INTEGER NOT NULL,
-      created TEXT NOT NULL, paid_at TEXT);
-  `);
-  return handle;
-}
-const get = (key: string) =>
-  (db().prepare("SELECT value FROM settings WHERE key = ?").get(key) as { value: string } | undefined)?.value;
-const put = (key: string, value: string) =>
-  db().prepare("INSERT INTO settings VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, value);
+const SCHEMA = `
+  CREATE TABLE IF NOT EXISTS settings (key text PRIMARY KEY, value text NOT NULL);
+  CREATE TABLE IF NOT EXISTS files (
+    id uuid PRIMARY KEY, name text NOT NULL, mime text NOT NULL, size integer NOT NULL,
+    created timestamptz NOT NULL DEFAULT now());
+  CREATE TABLE IF NOT EXISTS orders (
+    id uuid PRIMARY KEY,
+    rzp_order_id text UNIQUE NOT NULL,
+    payment_id text UNIQUE,
+    payment_method text,
+    status text NOT NULL DEFAULT 'created' CHECK (status IN ('created', 'paid', 'refunded')),
+    amount integer NOT NULL CHECK (amount > 0),
+    title text NOT NULL,
+    file_id uuid NOT NULL REFERENCES files(id),
+    name text NOT NULL, email text NOT NULL, phone text NOT NULL,
+    test boolean NOT NULL,
+    created timestamptz NOT NULL DEFAULT now(),
+    paid_at timestamptz,
+    checked_at timestamptz,
+    email_status text NOT NULL DEFAULT 'pending' CHECK (email_status IN ('pending', 'sending', 'sent', 'failed')),
+    email_attempts integer NOT NULL DEFAULT 0,
+    email_next_try timestamptz NOT NULL DEFAULT now(),
+    email_sent_at timestamptz,
+    email_error text);
+  CREATE INDEX IF NOT EXISTS orders_paid_at ON orders (paid_at DESC) WHERE status <> 'created';
+`;
 
-export function getContent(): Content {
-  const saved = get("content");
+// Kept on globalThis so page code and background jobs share one pool.
+const shared = globalThis as typeof globalThis & { ppnPool?: Pool; ppnReady?: Promise<void> };
+function pool() {
+  if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is not set");
+  if (!shared.ppnPool) {
+    shared.ppnPool = new Pool({ connectionString: process.env.DATABASE_URL, max: 8, connectionTimeoutMillis: 5000 });
+    shared.ppnPool.on("error", (e) => console.error("Database connection lost:", e.message));
+  }
+  return shared.ppnPool;
+}
+async function transaction<T>(work: (c: PoolClient) => Promise<T>) {
+  const c = await pool().connect();
+  try {
+    await c.query("BEGIN");
+    const result = await work(c);
+    await c.query("COMMIT");
+    return result;
+  } catch (e) {
+    await c.query("ROLLBACK").catch(() => {});
+    throw e;
+  } finally {
+    c.release();
+  }
+}
+function ready() {
+  return (shared.ppnReady ??= transaction(async (c) => {
+    await c.query("SELECT pg_advisory_xact_lock(72914)");
+    await c.query(SCHEMA);
+    await importOldDatabase(c);
+  }).then(retireOldDatabase).catch((e) => {
+    shared.ppnReady = undefined; // try again on the next request
+    throw e;
+  }));
+}
+async function rows<T>(sql: string, values: unknown[] = []) {
+  await ready();
+  return (await pool().query(sql, values)).rows as T[];
+}
+
+/** The first version of this site kept its data in SQLite. Bring it across once. */
+const oldFile = path.join(dir, "site.db");
+async function importOldDatabase(c: PoolClient) {
+  if (!existsSync(oldFile) || (await c.query("SELECT 1 FROM settings LIMIT 1")).rowCount) return;
+  const { DatabaseSync } = await import("node:sqlite");
+  const old = new DatabaseSync(oldFile);
+  const all = (t: string) => old.prepare(`SELECT * FROM ${t}`).all() as Record<string, string | number | null>[];
+  for (const s of all("settings")) await c.query("INSERT INTO settings VALUES ($1, $2)", [s.key, s.value]);
+  for (const f of all("files")) await c.query("INSERT INTO files VALUES ($1, $2, $3, $4, $5)", [f.id, f.name, f.mime, f.size, f.created]);
+  for (const o of all("orders"))
+    await c.query(
+      `INSERT INTO orders (id, rzp_order_id, payment_id, status, amount, title, file_id, name, email, phone, test, created, paid_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+      [o.id, o.rzp_order_id, o.payment_id, o.status, o.amount, o.title, o.file_id, o.name, o.email, o.phone, !!o.test, o.created, o.paid_at],
+    );
+  old.close();
+}
+function retireOldDatabase() {
+  try {
+    if (existsSync(oldFile)) renameSync(oldFile, path.join(dir, "site-before-postgres.db"));
+  } catch {
+    // Still in use. The import is skipped next time because settings already exist.
+  }
+}
+
+async function setting(key: string) {
+  return (await rows<{ value: string }>("SELECT value FROM settings WHERE key = $1", [key]))[0]?.value;
+}
+export async function databaseReady() {
+  try {
+    await rows("SELECT 1");
+    return true;
+  } catch (e) {
+    console.error("Database is not available:", e instanceof Error ? e.message : e);
+    return false;
+  }
+}
+/** For public pages: the page still opens, with its starting text, when the database is down. */
+async function orElse<T>(work: Promise<T>, fallback: T) {
+  try {
+    return await work;
+  } catch {
+    return fallback;
+  }
+}
+export async function savedContent(): Promise<Content> {
+  const saved = await setting("content");
   return saved ? { ...defaults, ...JSON.parse(saved) } : defaults;
 }
-export function getFile(id: string | undefined) {
-  if (!id) return undefined;
-  return db().prepare("SELECT * FROM files WHERE id = ?").get(id) as StoredFile | undefined;
-}
-export const currentPdf = () => getFile(get("pdf"));
-export const currentCover = () => getFile(get("cover"));
+export const getContent = () => orElse(savedContent(), defaults);
 /** Changes whenever the settings do, so browsers fetch a fresh cover. */
-export const revision = () => get("revision") ?? "0";
+export const revision = () => orElse(setting("revision").then((v) => v ?? "0"), "0");
+export async function getFile(id: string) {
+  return (await rows<StoredFile>("SELECT * FROM files WHERE id = $1", [id]))[0];
+}
+async function currentFile(key: "pdf" | "cover") {
+  const id = await setting(key);
+  return id ? getFile(id) : undefined;
+}
+export const currentPdf = () => currentFile("pdf");
+export const currentCover = () => orElse(currentFile("cover"), undefined);
 
 const filePath = (id: string) => path.join(dir, "files", id);
 export const readStored = (id: string) => readFileSync(/* turbopackIgnore: true */ filePath(id));
 
 type Upload = { name: string; mime: string; data: Buffer };
-export function saveAll(content: Content, pdf?: Upload, cover?: Upload | null) {
-  const store = (u: Upload) => {
-    const id = randomUUID();
-    writeFileSync(filePath(id), u.data, { mode: 0o600 });
-    db().prepare("INSERT INTO files VALUES (?, ?, ?, ?, ?)").run(id, u.name, u.mime, u.data.length, new Date().toISOString());
-    return id;
-  };
-  db().exec("BEGIN IMMEDIATE");
-  try {
-    put("content", JSON.stringify(content));
-    if (pdf) put("pdf", store(pdf));
-    if (cover) put("cover", store(cover));
-    if (cover === null) put("cover", "");
-    put("revision", String(Date.now()));
-    db().exec("COMMIT");
-  } catch (e) {
-    db().exec("ROLLBACK");
-    throw e;
-  }
+export async function saveAll(content: Content, pdf?: Upload, cover?: Upload | null) {
+  await ready();
+  await transaction(async (c) => {
+    const put = (key: string, value: string) =>
+      c.query("INSERT INTO settings VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = excluded.value", [key, value]);
+    const store = async (u: Upload) => {
+      const id = randomUUID();
+      mkdirSync(path.join(dir, "files"), { recursive: true, mode: 0o700 });
+      writeFileSync(filePath(id), u.data, { mode: 0o600 });
+      await c.query("INSERT INTO files (id, name, mime, size) VALUES ($1, $2, $3, $4)", [id, u.name, u.mime, u.data.length]);
+      return id;
+    };
+    await put("content", JSON.stringify(content));
+    if (pdf) await put("pdf", await store(pdf));
+    if (cover) await put("cover", await store(cover));
+    if (cover === null) await put("cover", "");
+    await put("revision", String(Date.now()));
+  });
 }
 
-export function createOrder(o: Omit<Order, "payment_id" | "status" | "created" | "paid_at">) {
-  db().prepare("INSERT INTO orders VALUES (?, ?, NULL, 'created', ?, ?, ?, ?, ?, ?, ?, ?, NULL)")
-    .run(o.id, o.rzp_order_id, o.amount, o.title, o.file_id, o.name, o.email, o.phone, o.test, new Date().toISOString());
-}
-export const orderById = (id: string) =>
-  db().prepare("SELECT * FROM orders WHERE id = ?").get(id) as Order | undefined;
-export const orderByRazorpayId = (id: string) =>
-  db().prepare("SELECT * FROM orders WHERE rzp_order_id = ?").get(id) as Order | undefined;
-export const recentOrders = () =>
-  db().prepare("SELECT * FROM orders WHERE status <> 'created' ORDER BY paid_at DESC LIMIT 100").all() as Order[];
+type NewOrder = Pick<Order, "id" | "rzp_order_id" | "amount" | "title" | "file_id" | "name" | "email" | "phone" | "test">;
+export const createOrder = (o: NewOrder) =>
+  rows(
+    `INSERT INTO orders (id, rzp_order_id, amount, title, file_id, name, email, phone, test)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+    [o.id, o.rzp_order_id, o.amount, o.title, o.file_id, o.name, o.email, o.phone, o.test],
+  );
+export const orderById = async (id: string) => (await rows<Order>("SELECT * FROM orders WHERE id = $1", [id]))[0];
+export const orderByRazorpayId = async (id: string) =>
+  (await rows<Order>("SELECT * FROM orders WHERE rzp_order_id = $1", [id]))[0];
+export const buyers = (limit: number | null = 200) =>
+  rows<Order>("SELECT * FROM orders WHERE status <> 'created' ORDER BY paid_at DESC LIMIT $1", [limit]);
 /** Safe to call twice: a refunded order never goes back to paid. */
-export const markPaid = (rzpOrderId: string, paymentId: string) =>
-  db().prepare("UPDATE orders SET status = 'paid', payment_id = ?, paid_at = ? WHERE rzp_order_id = ? AND status = 'created'")
-    .run(paymentId, new Date().toISOString(), rzpOrderId);
+export const markPaid = (rzpOrderId: string, paymentId: string, method?: string) =>
+  rows(
+    `UPDATE orders SET payment_id = $2, payment_method = COALESCE($3, payment_method),
+       paid_at = COALESCE(paid_at, now()), status = 'paid'
+     WHERE rzp_order_id = $1 AND (status = 'created' OR (status = 'paid' AND payment_id = $2))`,
+    [rzpOrderId, paymentId, method ?? null],
+  );
 export const markRefunded = (paymentId: string) =>
-  db().prepare("UPDATE orders SET status = 'refunded' WHERE payment_id = ?").run(paymentId);
+  rows("UPDATE orders SET status = 'refunded' WHERE payment_id = $1", [paymentId]);
+
+/** Orders whose buyer may have paid and then closed the page. */
+export const ordersToCheck = () =>
+  rows<Order>(
+    `UPDATE orders SET checked_at = now() WHERE id IN (
+       SELECT id FROM orders WHERE status = 'created'
+         AND created BETWEEN now() - interval '1 day' AND now() - interval '2 minutes'
+         AND (checked_at IS NULL OR checked_at < now() - interval '10 minutes')
+       ORDER BY created DESC LIMIT 10 FOR UPDATE SKIP LOCKED) RETURNING *`,
+  );
+/** Takes one waiting email so that two workers never send the same one. */
+export const claimEmail = async () =>
+  (
+    await rows<Order>(
+      `UPDATE orders SET email_status = 'sending', email_attempts = email_attempts + 1,
+         email_next_try = now() + interval '10 minutes'
+       WHERE id = (
+         SELECT id FROM orders WHERE status = 'paid' AND email_status <> 'sent'
+           AND email_attempts < 6 AND email_next_try <= now()
+         ORDER BY paid_at LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING *`,
+    )
+  )[0];
+export const emailSent = (id: string) =>
+  rows("UPDATE orders SET email_status = 'sent', email_sent_at = now(), email_error = NULL WHERE id = $1", [id]);
+export const emailFailed = (id: string, error: string) =>
+  rows(
+    `UPDATE orders SET email_status = 'failed', email_error = $2,
+       email_next_try = now() + email_attempts * email_attempts * interval '1 minute' WHERE id = $1`,
+    [id, error.slice(0, 300)],
+  );
+export const queueEmail = (id: string) =>
+  rows(
+    `UPDATE orders SET email_status = 'pending', email_attempts = 0, email_next_try = now()
+     WHERE id = $1 AND status = 'paid' AND email_status <> 'sending'`,
+    [id],
+  );

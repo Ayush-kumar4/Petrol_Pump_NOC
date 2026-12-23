@@ -50,7 +50,7 @@ export const defaults: Content = {
     { title: "Offering your land", text: "You own or lease a plot and need to know which details will matter." },
   ],
   faq: [
-    { title: "How will I get the guide?", text: "As soon as your payment is confirmed, you will see a page with your download button. Save that page's link so you can download the guide again." },
+    { title: "How will I get the guide?", text: "As soon as your payment is confirmed, you will see a page with your download button. We also send the PDF to the email address you entered." },
     { title: "Does this guide guarantee an NOC or dealership?", text: "No. Decisions are made by the relevant authorities and oil marketing companies. The guide helps you understand and prepare for the process." },
     { title: "Are the rules the same in every state?", text: "No. Requirements can change with the state, district, location, road and land. Always confirm the current rules with the relevant authority." },
     { title: "Is Petrolpumpnoc.in a government website?", text: "No. It is an independent private consultancy and is not affiliated with any government authority or oil company." },

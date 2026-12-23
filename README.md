@@ -4,37 +4,54 @@ A landing page that sells one PDF guide. The PDF, topic, price and page text can
 
 ## Run it on your computer
 
-You need [Node.js](https://nodejs.org) 22.13 or newer.
+You need [Node.js](https://nodejs.org) 22.13 or newer. You do not need to install PostgreSQL: the site runs its own private copy, kept in the `data` folder.
 
-**On Windows:** double-click `start-windows.bat`. The first time, it installs everything and asks you to choose your admin password. After that, it just starts the site.
+**On Windows**, double-click these files:
+
+| File | What it does |
+| --- | --- |
+| `start-windows.bat` | Starts PostgreSQL and the site. Keep its window open. |
+| `set-admin-password.bat` | Sets the password for the private form. |
+| `connect-razorpay-and-email.bat` | Saves and tests your Razorpay keys and the email account that sends the PDF. |
+
+Restart the site after using the second or third file.
 
 **Anywhere else:**
 
 ```bash
 npm install
 npm run setup     # choose your admin password
+npm run connect   # Razorpay and email
 npm run dev       # open http://localhost:3000
 ```
 
 Then sign in at http://localhost:3000/admin and upload the PDF.
 
-## Connect Razorpay
+## Razorpay
 
-1. In the Razorpay Dashboard, switch to **Test mode** and create an API key.
-2. Put the key ID and secret in `.env.local`, then restart the site.
-3. Add a webhook for `https://your-domain/api/razorpay/webhook` with the events `payment.captured` and `refund.processed`. Put its secret in `RAZORPAY_WEBHOOK_SECRET`.
-4. Make a test purchase from start to finish.
+1. In the Razorpay Dashboard, switch to **Test mode**, open **Account & Settings > API keys** and generate a key.
+2. Run `connect-razorpay-and-email.bat` and paste the key ID and secret there.
+3. Restart the site and make a test purchase. In test mode, the UPI ID `success@razorpay` always succeeds.
+4. Once the site is hosted, add a webhook for `https://your-domain/api/razorpay/webhook` with the events `payment.captured` and `refund.processed`, and put its secret in `RAZORPAY_WEBHOOK_SECRET`. Until then, the site asks Razorpay itself about unfinished orders.
 5. For real sales, use live keys and turn on **Allow real purchases** in `/admin`.
+
+## Email
+
+The PDF is attached to an email as soon as the payment is confirmed. If sending fails, the site tries again up to five more times, and you can send it again from **Buyers** in `/admin`. Gmail needs [2-Step Verification and an app password](https://myaccount.google.com/apppasswords), not your normal password.
+
+## Buyer details
+
+PostgreSQL keeps each buyer's name, email, mobile number, guide, amount, payment ID, payment method, payment time and email status. See them under **Buyers** in `/admin`, where you can also download them as a spreadsheet. Card, UPI and bank details never reach this site.
+
+To back up, close the site and copy the whole `data` folder somewhere safe.
 
 ## Put it online
 
-The site keeps its database and PDFs in `DATA_DIR`, so the host needs **Node.js and a permanent disk** (a VPS, or a Railway or Render service with a volume). Vercel and Netlify do not keep files between requests, so they will not work without changing `lib/store.ts`.
+The host needs **Node.js and a permanent disk** for the PDFs (a VPS, or a Railway or Render service with a volume), plus a PostgreSQL database. Set `DATABASE_URL` and the other values from `.env.example` there, serve the site over HTTPS, and set `SITE_IS_LIVE=1` so emails include a download link. Vercel and Netlify do not keep uploaded files, so they will not work as is. If a proxy sits in front of the site, it must pass on the original `Host` header.
 
 ```bash
 npm ci && npm run build && npm start
 ```
-
-Set the values from `.env.example` on the host, serve the site over HTTPS, and back up `DATA_DIR`. If a proxy sits in front of the site, it must pass on the original `Host` header.
 
 ## Keep private
 
@@ -46,7 +63,7 @@ This repository is public. Never commit `.env.local`, the `data` folder or the p
 npm run build && npm test
 ```
 
-The tests use a stand-in for Razorpay, so they need no keys and charge nothing.
+The tests use a temporary PostgreSQL and stand-ins for Razorpay and the email server, so they need no keys, charge nothing and send nothing.
 
 ## Where things are
 
@@ -56,10 +73,12 @@ The tests use a stand-in for Razorpay, so they need no keys and charge nothing.
 | `app/admin` | The private form |
 | `app/api` | Checkout, webhook and settings |
 | `lib/content.ts` | Starting text and the rules for each field |
-| `lib/store.ts` | Database and private files |
+| `lib/store.ts` | PostgreSQL tables and private files |
+| `lib/mail.ts` | The email with the PDF |
+| `scripts/start.mjs` | Starts PostgreSQL, then the site |
 | `components/book-world.tsx` | The 3D guide |
 | `public/assets` | Hero images, founder photo, logo and cover |
 
 ## Credits
 
-Based on the structure of the **Offcut** template from [ln-dev7/landing-pages](https://github.com/ln-dev7/landing-pages), MIT licence (see `LICENSE-TEMPLATE.txt`). Typeface: Manrope, SIL Open Font License. The petrol pump scene was made with Google Flow.
+Based on the structure of the **Offcut** template from [ln-dev7/landing-pages](https://github.com/ln-dev7/landing-pages), MIT licence (see `LICENSE-TEMPLATE.txt`). Typefaces: Marcellus and Figtree, SIL Open Font License. The petrol pump scene was made with Google Flow.

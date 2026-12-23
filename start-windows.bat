@@ -13,21 +13,19 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-if not exist node_modules\next (
-  echo Installing. This happens only once and can take a few minutes.
+fc /b package-lock.json node_modules\.installed-lock >nul 2>nul
+if errorlevel 1 (
+  echo Installing. This can take a few minutes the first time.
   call npm ci || goto failed
-)
-if not exist .env.local (
-  echo.
-  echo Choose the password you will use to manage the page.
-  call npm run setup || goto failed
+  copy /y package-lock.json node_modules\.installed-lock >nul
 )
 echo Preparing the page...
 call npm run build || goto failed
 echo.
 echo The site is at http://localhost:3000 and the private form is at http://localhost:3000/admin
+if not exist .env.local echo To use the private form, run set-admin-password.bat, then restart the site.
 echo Keep this window open. Close it to stop the site.
-start "" cmd /c "timeout /t 4 >nul & start http://localhost:3000"
+start "" cmd /c "timeout /t 8 >nul & start http://localhost:3000"
 call npm start
 pause
 exit /b 0

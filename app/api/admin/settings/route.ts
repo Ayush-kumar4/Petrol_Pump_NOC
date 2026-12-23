@@ -19,7 +19,7 @@ export async function POST(req: Request) {
     let pdf, cover;
     const p = form.get("pdf"), c = form.get("cover");
     if (p instanceof File && p.size) {
-      if (p.size > 25 * MB) return fail("The PDF must be under 25 MB.");
+      if (p.size > 18 * MB) return fail("The PDF must be under 18 MB so it can be emailed.");
       const data = Buffer.from(await p.arrayBuffer());
       if (data.toString("latin1", 0, 5) !== "%PDF-") return fail("That file is not a PDF.");
       pdf = { name: p.name.slice(0, 200), mime: "application/pdf", data };
@@ -30,7 +30,7 @@ export async function POST(req: Request) {
       if (!mime) return fail("The cover must be a PNG, JPG or WebP image.");
       cover = { name: c.name.slice(0, 200), mime, data };
     }
-    saveAll(content, pdf, form.get("removeCover") === "1" && !cover ? null : cover);
+    await saveAll(content, pdf, form.get("removeCover") === "1" && !cover ? null : cover);
     return Response.json({ ok: true });
   } catch (e) {
     return fail(e instanceof Error ? e.message : "Could not save.");

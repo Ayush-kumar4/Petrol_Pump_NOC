@@ -7,9 +7,10 @@
   },
   "scripts": {
     "setup": "node scripts/setup.mjs",
-    "dev": "next dev",
+    "connect": "node scripts/connect.mjs",
+    "dev": "node scripts/start.mjs dev",
     "build": "next build",
-    "start": "next start",
+    "start": "node scripts/start.mjs start",
     "typecheck": "tsc --noEmit",
     "test": "node --no-warnings --experimental-strip-types --test --test-concurrency=1 tests/*.test.mjs"
   },
@@ -17,8 +18,11 @@
     "@base-ui/react": "^1.8.0",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.4.0",
+    "embedded-postgres": "18.7.0-beta.19",
     "lucide-react": "^1.56.0",
     "next": "16.5.3",
+    "nodemailer": "11.1.0",
+    "pg": "8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "three": "^0.185.1"
@@ -26,6 +30,8 @@
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
     "@types/node": "^22",
+    "@types/nodemailer": "^8.0.2",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@types/three": "^0.183.1",

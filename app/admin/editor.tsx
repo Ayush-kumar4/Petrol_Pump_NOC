@@ -5,16 +5,18 @@ import { Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { Content, Item } from "@/lib/content";
 
-type Row = { id: string; name: string; email: string; phone: string; title: string; amount: number; status: string; test: boolean; payment: string | null; link: string; date: string };
-type Props = { initial: Content; pdf?: string; cover?: string; coverUrl: string; closed: string | null; test: boolean; orders: Row[] };
+type Row = { id: string; name: string; email: string; phone: string; title: string; amount: number; status: string; test: boolean; payment: string | null; method: string | null; emailStatus: string; emailError: string | null; link: string; date: string };
+type Props = { initial: Content; pdf?: string; cover?: string; coverUrl: string; closed: string | null; test: boolean; emails: boolean; orders: Row[] };
 type TextKey = { [K in keyof Content]: Content[K] extends string ? K : never }[keyof Content];
 type ListKey = "contents" | "audience" | "faq";
 
-export function Editor({ initial, pdf, cover, coverUrl, closed, test, orders }: Props) {
+export function Editor({ initial, pdf, cover, coverUrl, closed, test, emails, orders }: Props) {
   const router = useRouter();
   const [c, setC] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ good: boolean; text: string } | null>(null);
+  const [sending, setSending] = useState("");
+  const [mailError, setMailError] = useState("");
   const set = <K extends keyof Content>(k: K, v: Content[K]) => setC((old) => ({ ...old, [k]: v }));
 
   const field = (k: TextKey, label: string, opts: { long?: boolean; help?: string; type?: string } = {}) => (
@@ -58,6 +60,14 @@ export function Editor({ initial, pdf, cover, coverUrl, closed, test, orders }: 
     }
     setMessage(res?.ok ? { good: true, text: "Saved. Your page is updated." } : { good: false, text: body?.error ?? "Could not save. Please try again." });
   }
+  async function resend(id: string) {
+    setSending(id);
+    setMailError("");
+    const res = await fetch("/api/admin/resend", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) }).catch(() => null);
+    if (!res?.ok) setMailError((await res?.json().catch(() => null))?.error ?? "The email was not sent.");
+    setSending("");
+    router.refresh();
+  }
   async function signOut() {
     await fetch("/api/admin/logout", { method: "POST" });
     router.refresh();
@@ -75,6 +85,8 @@ export function Editor({ initial, pdf, cover, coverUrl, closed, test, orders }: 
       <p className={`notice ${closed ? "" : "good"}`}>
         {closed ? `Visitors cannot buy yet. ${closed}` : test ? "Checkout is in test mode. No real money is charged." : "The guide is on sale."}
       </p>
+
+      {!emails && <p className="notice" style={{ marginTop: 12 }}>Email is not connected, so buyers get the download page only. To connect it, run connect-razorpay-and-email.bat and restart the site.</p>}
 
       <form onSubmit={save}>
         <fieldset>
@@ -131,16 +143,24 @@ export function Editor({ initial, pdf, cover, coverUrl, closed, test, orders }: 
         </div>
       </form>
 
-      <h2>Purchases</h2>
+      <div className="admin-top" id="buyers">
+        <h2>Buyers</h2>
+        {orders.length > 0 && <a className="button button-outline button-sm" href="/api/admin/buyers" download>Download as spreadsheet</a>}
+      </div>
+      {mailError && <p className="notice bad" role="alert">{mailError}</p>}
       {orders.length === 0 ? <p>No purchases yet.</p> : (
         <div className="table-wrap">
           <table>
-            <thead><tr><th>Date</th><th>Buyer</th><th>Guide</th><th>Amount</th><th>Status</th><th>Buyer’s link</th></tr></thead>
+            <thead><tr><th>Date</th><th>Buyer</th><th>Guide</th><th>Amount</th><th>Payment</th><th>PDF email</th><th>Buyer’s page</th></tr></thead>
             <tbody>
               {orders.map((o) => (
                 <tr key={o.id}>
                   <td>{o.date}</td><td>{o.name}<br />{o.email}<br />{o.phone}</td><td>{o.title}</td><td>₹{o.amount}</td>
-                  <td>{o.status === "paid" ? "Paid" : "Refunded"}{o.test && " (test)"}<br />{o.payment}</td>
+                  <td>{o.status === "paid" ? "Paid" : "Refunded"}{o.test && " (test)"}<br />{o.payment}{o.method && <><br />{o.method.toUpperCase()}</>}</td>
+                  <td>
+                    {o.emailStatus === "sent" ? "Sent" : o.emailStatus === "failed" ? `Failed: ${o.emailError}` : "Waiting"}
+                    {emails && o.status === "paid" && <><br /><button type="button" className="link" disabled={!!sending} onClick={() => resend(o.id)}>{sending === o.id ? "Sending…" : o.emailStatus === "sent" ? "Send again" : "Send now"}</button></>}
+                  </td>
                   <td><a href={o.link} target="_blank">Open</a></td>
                 </tr>
               ))}
