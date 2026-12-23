@@ -76,7 +76,8 @@ The tests use a temporary PostgreSQL and stand-ins for Razorpay and the email se
 | `lib/store.ts` | PostgreSQL tables and private files |
 | `lib/mail.ts` | The email with the PDF |
 | `scripts/start.mjs` | Starts PostgreSQL, then the site |
-| `components/book-world.tsx` | The 3D guide |
+| `components/book.tsx`, `components/book-world.tsx` | The guide: a light CSS book on phones and tablets, a 3D one on computers |
+| `components/forecourt.tsx`, `components/pump.tsx` | The animated petrol pumps, drawn in code |
 | `public/assets` | Hero images, founder photo, logo and cover |
 
 ## Credits

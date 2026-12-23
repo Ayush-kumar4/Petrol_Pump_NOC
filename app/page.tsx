@@ -1,8 +1,10 @@
 import { Book } from "@/components/book";
 import { BuyBar, BuyButton, BuyProvider } from "@/components/buy";
 import { Faq } from "@/components/faq";
+import { Forecourt } from "@/components/forecourt";
 import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
+import { Pump } from "@/components/pump";
 import { rupees } from "@/lib/content";
 import { mailReady } from "@/lib/mail";
 import { closedReason, isTestMode } from "@/lib/razorpay";
@@ -38,7 +40,7 @@ export default async function Home() {
         </section>
 
         <section className="guide dark section-pad" id="guide">
-          <Book cover={`/cover?v=${version}`} title={c.productTitle} />
+          <Book cover={`/cover?v=${version}`} title={c.productTitle} pages={c.contents.map((x) => x.title)} price={c.price} />
           <div data-reveal>
             <h2>{c.productTitle}</h2>
             <p className="lede">Read it on your phone, or print it and fill in the worksheets as you go.</p>
@@ -63,6 +65,8 @@ export default async function Home() {
             ))}
           </ol>
         </section>
+
+        <Forecourt />
 
         <section className="audience section-pad">
           <h2 data-reveal>Who it’s for</h2>
@@ -90,8 +94,11 @@ export default async function Home() {
         </section>
 
         <section className="final dark section-pad">
-          <h2 data-reveal>Start with a clear picture.</h2>
-          <div className="final-buy"><span className="price">{price}</span><BuyButton size="lg" /></div>
+          <div>
+            <h2 data-reveal>Start with a clear picture.</h2>
+            <div className="final-buy"><span className="price">{price}</span><BuyButton size="lg" /></div>
+          </div>
+          <svg className="final-pump" data-reveal viewBox="-8 -4 136 184" aria-hidden="true"><Pump digits={String(c.price)} prefix="₹" /></svg>
         </section>
       </main>
       <Footer content={c} />
