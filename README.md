@@ -31,7 +31,7 @@ Then sign in at http://localhost:3000/admin and upload your files.
 
 1. In the Razorpay Dashboard, switch to **Test mode**, open **Account & Settings > API keys** and generate a key.
 2. Run `connect-razorpay-and-email.bat` and paste the key ID and secret there.
-3. Restart the site and make a test purchase. In test mode, the UPI ID `success@razorpay` always succeeds.
+3. Restart the site and make a test purchase. Choose **Netbanking**, pick any bank and press **Success** on Razorpay's practice page. Do not test with a UPI ID: `success@razorpay` is now rejected as invalid, because [paying by typing a UPI ID ended on 28 February 2026](https://razorpay.com/docs/payments/payment-methods/upi/faqs).
 4. Once the site is hosted, add a webhook for `https://your-domain/api/razorpay/webhook` with the events `payment.captured` and `refund.processed`, and put its secret in `RAZORPAY_WEBHOOK_SECRET`. Until then, the site asks Razorpay itself about unfinished orders.
 5. For real sales, use live keys and turn on **Allow real purchases** in `/admin`.
 
